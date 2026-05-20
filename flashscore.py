@@ -14,7 +14,6 @@ from playwright.sync_api import sync_playwright
 import pandas as pd
 import time
 import re
-import subprocess
 import unicodedata
 from datetime import datetime
 
@@ -22,58 +21,55 @@ from datetime import datetime
 # CONFIGURAÇÕES DE FILTRAGEM
 # ==============================================================================
 
-# LIGAS ALVO: Apenas jogos destas competições serão extraídos
 LIGAS_ALVO = [
-    # 🇪🇺 Europa — Ligas Principais
+    # Europa — Ligas Principais
     "PREMIER LEAGUE",   "CHAMPIONSHIP",     "LALIGA",          "LALIGA2",
     "BUNDESLIGA",       "SERIE A",          "SERIE B",         "LIGUE 1",
     "LIGUE 2",          "EREDIVISIE",       "EERSTE DIVISIE",  "PREMIERSHIP",
     "LIGA PORTUGAL",    "SUPER LIG",        "SUPERLIGA",       "LIGA DO CHIPRE",
 
-    # 🌍 Competições Europeias (UEFA)
+    # Competições Europeias (UEFA)
     "CHAMPIONS LEAGUE", "LIGA DOS CAMPEÕES",
     "LIGA EUROPA",      "LIGA CONFERENCIA",
 
-    # 🏆 Copas Nacionais — Europa
+    # Copas Nacionais — Europa
     "COPA DA INGLATERRA",   "COPA DA LIGA",        "COPA DA ALEMANHA",
     "COPA DO REI",          "COPA DA FRANCA",      "COPA DA ITALIA",
     "TACA DE PORTUGAL",     "COPA DA SUÍÇA",       "COPA DA GRECIA",
     "COPA DOS PAISES BAIXOS",
 
-    # 🌎 América do Sul — Brasil + Argentina
+    # América do Sul
     "BRASILEIRÃO",          "BRASILEIRÃO BETANO",  "COPA BETANO DO BRASIL",
     "COPA DO BRASIL",       "PAULISTA",            "CARIOCA",
     "MINEIRO",              "GAUCHÃO",             "LIGA DE PRIMERA",
     "CATARINENSE",          "LIGA PROFESIONAL",    "COPA ARGENTINA",
-    "COPA DE LA LIGA",      
+    "COPA DE LA LIGA",
 
-    # 🌎 Competições Continentais — América
+    # Competições Continentais — América
     "LIBERTADORES",         "SUL-AMERICANA",
 
-    # 🇺🇸 América do Norte
+    # América do Norte
     "LIGA MX",              "MLS",
 
-    # 🌏 Ásia e Oceania
+    # Ásia e Oceania
     "LIGA J1",              "A-LEAGUE",
     "LIGA DOS CAMPEÕES DA AFC",
 
-    # 🌍 Internacional / Global
-    "COPA INTERNACIONAL",   "COPA INTERCONTINENTAL FIFA", 
+    # Internacional / Global
+    "COPA INTERNACIONAL",   "COPA INTERCONTINENTAL FIFA",
     "COPA DAS NACOES AFRICANAS",
 ]
 
-
-# LISTA NEGRA (LIGAS): Termos ou países que cancelam a extração da liga
 BLOQUEIO_PAISES_TERMOS = [
-    # Países não monitorados (sem acentos)
-    "AZERBAIJAO", "AZERBAIJAN", "JAMAICA", "EGITO", "EGYPT", "RUSSIA", "RUSSIA", 
-    "CHINA", "INDIA", "INDIA", "ARABIA", "SAUDI", "KUWAIT", "KENYA", "QUENIA",
+    # Países não monitorados
+    "AZERBAIJAO", "AZERBAIJAN", "JAMAICA", "EGITO", "EGYPT", "RUSSIA",
+    "CHINA", "INDIA", "ARABIA", "SAUDI", "KUWAIT", "KENYA", "QUENIA",
     "GUINE", "GUINEA", "SERRA LEOA", "SIERRA LEONE", "RUANDA", "RWANDA", "MOLDAVIA",
     "GANA", "GHANA", "UGANDA", "TANZANIA", "SUDAO", "ETIOPIA", "MALI", "UCRANIA",
     "ARGELIA", "ALGERIA", "IRA", "IRAN", "IRAQUE", "UZBEQUISTAO", "UZBEKISTAN",
-    "LIBIA", "LIBIA", "MALAWI", "MALASIA", "MALASIA", "NIGER", "NIGER", "SERVIA",
-    "SERVIA", "ZAMBIA", "BENIN", "TRINIDAD", "TOBAGO", "FINLANDIA", "ARMENIA",
-    "BURKINA", "FASO", "MALTA", "OMAN", "OMAN", "SEYCHELLES", "SIRIA", "CHIPRE",
+    "LIBIA", "MALAWI", "MALASIA", "NIGER", "SERVIA",
+    "ZAMBIA", "BENIN", "TRINIDAD", "TOBAGO", "FINLANDIA", "ARMENIA",
+    "BURKINA", "FASO", "MALTA", "OMAN", "SEYCHELLES", "SIRIA", "CHIPRE",
     "ALBANIA", "BAHREIN", "ESWATINI", "ILHAS MAURICIO", "IRLANDA", "ILHAS FAROE",
     "ROMENIA", "ANTIGUA", "BARBUDA", "CONGO", "KOSOVO", "LESOTO", "COSTA DO MARFIM",
     "NICARAGUA", "SENEGAL", "TAIWAN", "NORTE DA IRLANDA", "NORTHERN IRELAND",
@@ -81,8 +77,8 @@ BLOQUEIO_PAISES_TERMOS = [
     "SINGAPURA", "TUNISIA", "HONG KONG", "BARBADOS", "BOTSUANA", "ISLANDIA",
     "AFRICA DO SUL", "JORDANIA", "TAILANDIA", "PARAGUAI", "NORUEGA", "CATAR",
     "CAZAQUISTAO", "CANADA", "ILHAS FIJI", "MONGOLIA", "BUTAO",
-    
-    # Bloqueios de Divisões Específicas
+
+    # Divisões específicas bloqueadas
     "LIGA PORTUGAL 2", "EQUADOR SERIE B", "LIGA DOS CAMPEOES DA AFC 2",
     "COPA DE LA LIGA AUF", "USL CHAMPIONSHIP", "COPA DA ITALIA - SERIE C",
     "COPA DA ITALIA - SERIE D", "PAULISTA A3", "LIGA DOS CAMPEOES DA CAF",
@@ -92,38 +88,35 @@ BLOQUEIO_PAISES_TERMOS = [
     "PREMIER LEAGUE DE VICTORIA", "VICTORIA PREMIER LEAGUE 2", "PAULISTA B",
     "SEGUNDA LIGA", "CARIOCA C",
 
-    # Jogos Virtuais e Categorias de Base
+    # Jogos virtuais e categorias de base
     "SRL", "SIMULATED", "E-SOCCER", "VIRTUAL",
     "SUB-23", "REVELACAO", "RESERVA", "YOUTH", "JUVENIL",
-    
-    # Jogos Femininos
-    "WOMEN", "FEMININ", "FEMININO", "FEMININA", "FEM", 
-    "DAMAS", "WOMENS", "LADIES", "FRAUEN", "FEMININ",
+
+    # Futebol feminino
+    "WOMEN", "FEMININ", "FEMININO", "FEMININA", "FEM",
+    "DAMAS", "WOMENS", "LADIES", "FRAUEN",
     " W ", " W.", " W-", " F ", " F.", " F-", "-W-", "-F-",
 ]
 
-# LISTA NEGRA (TIMES): Termos que, se presentes no nome do time, ignoram o jogo
 TERMOS_PROIBIDOS_TIME = [
-    "U23", "U21", "U20", "U19", "U18", "U17", 
+    "U23", "U21", "U20", "U19", "U18", "U17",
     "SUB-21", "SUB-20", "SUB-18", "YOUTH",
     "SRL", "SIMULATED", "E-SOCCER",
     "WOMEN", "FEMININ", "FEMININO", "FEMININA", "FEM",
     " W ", " W.", " W-", " F ", " F.", " F-",
 ]
 
-# SIGLAS: Termos que devem ser mantidos em caixa alta na formatação
-SIGLAS_OBRIGATORIAS = [
-    "FC", "FK", "AEK", "AS", "AFC", "SC", "SV", "RB", "PSG", "OSC", 
+SIGLAS_OBRIGATORIAS = {
+    "FC", "FK", "AEK", "AS", "AFC", "SC", "SV", "RB", "PSG", "OSC",
     "PSV", "AC", "CD", "RJ", "SP", "RS", "MG", "US", "GO", "CSKA"
-]
+}
 
-# LIMPEZA ESTÉTICA: Nomes removidos do título da liga (sem acentos)
 PAISES_PARA_REMOVER_NOME = [
-    "INGLATERRA", "ESPANHA", "ITALIA", "ITALIA", "ALEMANHA", "FRANÇA", "FRANCA",
-    "HOLANDA", "TURQUIA", "ARGENTINA", "MEXICO", "MEXICO", "CHILE", "ESCOCIA",
+    "INGLATERRA", "ESPANHA", "ITALIA", "ALEMANHA", "FRANCA",
+    "HOLANDA", "TURQUIA", "ARGENTINA", "MEXICO", "CHILE", "ESCOCIA",
     "EUA", "BRASIL", "MUNDO", "EUROPA", "CHIPRE", "BULGARIA", "GRECIA",
-    "BOLIVIA", "BOLIVIA", "EQUADOR", "ECUADOR", "ESCOCIA", "SCOTLAND",
-    "SUIÇA", "SWITZERLAND", "COLOMBIA", "COLOMBIA", "SUICA", "SUIÇA", "JAPAO"
+    "BOLIVIA", "EQUADOR", "ECUADOR", "SCOTLAND",
+    "SWITZERLAND", "COLOMBIA", "SUICA", "JAPAO",
 ]
 
 # ==============================================================================
@@ -131,487 +124,350 @@ PAISES_PARA_REMOVER_NOME = [
 # ==============================================================================
 
 def normalizar_para_comparar(texto):
-    """
-    Padroniza strings para comparação (maiúsculas, sem pontuação, sem acentos).
-    """
-    texto_sem_acentos = ''.join(
+    """Padroniza strings para comparação: maiúsculas, sem acentos, sem pontuação."""
+    sem_acentos = ''.join(
         c for c in unicodedata.normalize('NFD', str(texto))
         if unicodedata.category(c) != 'Mn'
     )
-    
-    t = texto_sem_acentos.upper()
-    t = t.replace(":", "").replace("-", "").replace(".", "")
+    t = sem_acentos.upper().replace(":", "").replace("-", "").replace(".", "")
     return " ".join(t.split())
 
-def verificar_bloqueio_por_palavra_completa(texto_normalizado, lista_bloqueio_normalizada):
+
+def verificar_bloqueio_por_palavra_completa(texto_normalizado, bloqueio_set):
     """
-    Verifica se algum termo da lista de bloqueio aparece como palavra completa no texto.
-    Evita que 'IRÃ' bloqueie 'BRASILEIRÃO' (que contém 'IRÃ' como substring).
+    Verifica se algum termo do bloqueio aparece como palavra completa no texto.
+    Previne que 'IRA' bloqueie 'BRASILEIRAO'.
     """
-    palavras = re.findall(r'\b[\wÀ-ÿ]+\b', texto_normalizado)
-    
-    for palavra in palavras:
-        if palavra in lista_bloqueio_normalizada:
+    palavras = set(re.findall(r'\b[\wÀ-ÿ]+\b', texto_normalizado))
+    if palavras & bloqueio_set:
+        return True
+
+    # Termos compostos (com espaço) exigem busca por padrão
+    for termo in bloqueio_set:
+        if ' ' in termo and re.search(r'\b' + re.escape(termo) + r'\b', texto_normalizado):
             return True
-    
-    for termo in lista_bloqueio_normalizada:
-        if ' ' in termo:
-            if re.search(r'\b' + re.escape(termo) + r'\b', texto_normalizado):
-                return True
-    
+
     padroes_femininos = [
         r'\sF\s', r'\sF\.', r'\sF\-',
         r'\sW\s', r'\sW\.', r'\sW\-',
         r'\-F\-', r'\-W\-',
         r'^F\s', r'^W\s',
     ]
-    
-    for padrao in padroes_femininos:
-        if re.search(padrao, texto_normalizado):
-            return True
-    
-    return False
+    return any(re.search(p, texto_normalizado) for p in padroes_femininos)
+
 
 def formatar_time(nome):
-    """
-    Aplica formatação Title Case aos times, preservando siglas obrigatórias.
-    """
-    # Preserva apóstrofos e caracteres especiais
-    nome_title = nome.strip().title()
-    palavras = nome_title.split()
-    palavras_finais = []
-    
-    for p in palavras:
+    """Aplica Title Case preservando siglas obrigatórias e caracteres especiais."""
+    resultado = []
+    for p in nome.strip().title().split():
         p_limpo = p.replace(".", "").upper()
         if p_limpo in SIGLAS_OBRIGATORIAS:
-            palavras_finais.append(p.upper())
+            resultado.append(p.upper())
+        elif "'" in p:
+            resultado.append("'".join(parte.title() for parte in p.split("'")))
+        elif "-" in p:
+            resultado.append("-".join(parte.title() for parte in p.split("-")))
         else:
-            # Preserva apóstrofos e hífens dentro das palavras
-            if "'" in p or "-" in p:
-                # Mantém a capitalização apropriada para nomes com apóstrofos
-                if "'" in p:
-                    partes = p.split("'")
-                    if len(partes) == 2:
-                        palavras_finais.append(f"{partes[0].title()}'{partes[1].title()}")
-                    else:
-                        palavras_finais.append(p.title())
-                elif "-" in p:
-                    partes = p.split("-")
-                    palavras_finais.append("-".join([part.title() for part in partes]))
-            else:
-                palavras_finais.append(p.title())
-            
-    return " ".join(palavras_finais)
+            resultado.append(p)
+    return " ".join(resultado)
+
 
 def limpar_liga(nome_completo_raw):
     """
-    Processa o nome da liga: remove cabeçalhos, aplica renomeações e limpa termos.
-    PRESERVA ACENTOS NO NOME FINAL!
+    Processa o nome da liga: aplica renomeações canônicas e remove termos desnecessários.
+    Preserva acentos no nome final.
     """
-    # Mantém a string original para o resultado final
-    nome_original = nome_completo_raw
-    
-    # Cria versão sem acentos apenas para comparações
-    nome_sem_acentos = ''.join(
-        c for c in unicodedata.normalize('NFD', nome_original)
+    sem_ac = ''.join(
+        c for c in unicodedata.normalize('NFD', nome_completo_raw)
         if unicodedata.category(c) != 'Mn'
     ).upper()
-    
-    nome_sem_acentos = " ".join(nome_sem_acentos.split())
-    nome_sem_acentos = nome_sem_acentos.replace(":", " ")
-    nome_sem_acentos = re.sub(r'\b1\s*X\s*2\b', '', nome_sem_acentos)
+    sem_ac = " ".join(sem_ac.split()).replace(":", " ")
+    sem_ac = re.sub(r'\b1\s*X\s*2\b', '', sem_ac).strip()
 
-    # Renomeações especiais - SEMPRE COM ACENTOS
-    if ("SUPERCOPA" in nome_sem_acentos or "SUPER CUP" in nome_sem_acentos or "SUPERCUP" in nome_sem_acentos):
-        if "ITALIA" in nome_sem_acentos: return "Supercopa da Itália"
-        if "ESPANHA" in nome_sem_acentos: return "Supercopa da Espanha"
-        if "GRECIA" in nome_sem_acentos: return "Supercopa da Grécia"
-        if "CHILE" in nome_sem_acentos: return "Supercopa do Chile"
-        if "BULGARIA" in nome_sem_acentos: return "Supercopa da Bulgária"
+    # Supercopa — caso especial com sub-mapeamento por país
+    if any(t in sem_ac for t in ("SUPERCOPA", "SUPER CUP", "SUPERCUP")):
+        for chave, nome in [
+            ("ITALIA",   "Supercopa da Itália"),
+            ("ESPANHA",  "Supercopa da Espanha"),
+            ("GRECIA",   "Supercopa da Grécia"),
+            ("CHILE",    "Supercopa do Chile"),
+            ("BULGARIA", "Supercopa da Bulgária"),
+        ]:
+            if chave in sem_ac:
+                return nome
         return "Supercopa"
 
-    if "BRASILEIRÃO" in nome_sem_acentos or "BRASILEIRAO" in nome_sem_acentos:
-        if "SERIE B" in nome_sem_acentos: return "Brasileirão Série B"
-        else: return "Brasileirão"
-    
-    if "LIGA DOS CAMPEOES" in nome_sem_acentos and "EUROPA" in nome_sem_acentos: 
-        return "Champions League"
-    
-    if "LIGA EUROPA" in nome_sem_acentos: 
-        return "Europa League"
-    
-    if "COPA DA LIGA" in nome_sem_acentos and "INGLATERRA" in nome_sem_acentos: 
-        return "EFL Cup"
-    
-    if "COPA DA ALEMANHA" in nome_sem_acentos: 
-        return "DFB Pokal"
-    
-    if "COPA DA INGLATERRA" in nome_sem_acentos: 
-        return "FA Cup"
-    
-    if "CHAMPIONSHIP" in nome_sem_acentos and "ESCOCIA" in nome_sem_acentos: 
-        return "Championship"
-    
-    if "COPA DA FRANCA" in nome_sem_acentos: 
-        return "Copa da França"
-    
-    if "COPA DA SUICA" in nome_sem_acentos: 
-        return "Copa da Suíça"
-    
-    if "COPA DA ITALIA" in nome_sem_acentos: 
-        return "Copa da Itália"
-    
-    if "COPA BETANO DO BRASIL" in nome_sem_acentos or "COPA DO BRASIL" in nome_sem_acentos: 
-        return "Copa do Brasil"
-    
-    if "LIGA CONFERENCIA" in nome_sem_acentos: 
-        return "Conference League"
-    
-    if "COPA ARGENTINA" in nome_sem_acentos: 
-        return "Copa Argentina"
-    
-    if "COPA DA COLOMBIA" in nome_sem_acentos: 
-        return "Copa da Colômbia"
-    
-    if "COPA DOS PAISES BAIXOS" in nome_sem_acentos: 
-        return "Copa dos Países Baixos"
-    
-    if "COPA DO REI" in nome_sem_acentos: 
-        return "Copa do Rei"
-    
-    if "COPA DA GRECIA" in nome_sem_acentos: 
-        return "Copa da Grécia"
-    
-    if "TACA DE PORTUGAL" in nome_sem_acentos: 
-        return "Taça de Portugal"
-    
-    if "LALIGA" in nome_sem_acentos and "2" not in nome_sem_acentos: 
-        return "LaLiga"
-    
-    if "LALIGA2" in nome_sem_acentos: 
-        return "LaLiga 2"
-    
-    if "2. BUNDESLIGA" in nome_sem_acentos or ("BUNDESLIGA" in nome_sem_acentos and "2" in nome_sem_acentos): 
-        return "Bundesliga 2"
-    
-    if "SUPER LIG" in nome_sem_acentos: 
-        return "SuperLig"
-    
-    if "SERIE A" in nome_sem_acentos and "BRASIL" not in nome_sem_acentos: 
-        return "Série A"
-    
-    if "SERIE B" in nome_sem_acentos and "BRASIL" not in nome_sem_acentos: 
-        return "Série B"
-    
-    if "LIGA PORTUGAL" in nome_sem_acentos: 
-        return "Primeira Liga"
-    
-    if "LIGA DO CHIPRE" in nome_sem_acentos: 
-        return "Liga do Chipre"
-    
-    if "COPA DA BULGARIA" in nome_sem_acentos: 
-        return "Copa da Bulgária"
-    
-    if "COPA DOS PAISES BAIXOS" in nome_sem_acentos: 
-        return "Copa da Holanda"
-    
-    if ("SUPERLIGA" in nome_sem_acentos):
-        if "GRECIA" in nome_sem_acentos: 
-            return "Superliga da Grécia"
-        if "SUICA" in nome_sem_acentos: 
-            return "Swiss SuperLeague"
-        if "DINAMARCA" in nome_sem_acentos: 
-            return "Superliga Dinamarquesa"
-    
-    if "EREDIVISIE" in nome_sem_acentos: 
-        return "Eredivisie"
-    
-    if "EERSTE DIVISIE" in nome_sem_acentos: 
-        return "Eerste Divisie"
-    
-    if "DIVISION PROFESIONAL" in nome_sem_acentos: 
-        return "División Profesional"
-    
-    if "LIGA PROFESIONAL" in nome_sem_acentos and "ARGENTINA" in nome_sem_acentos: 
-        return "Liga Profesional"
-    
-    if "LIGA PRO" in nome_sem_acentos: 
-        return "LigaPro Série A"
-    
-    if "PRIMEIRA A" in nome_sem_acentos or "PRIMERA A" in nome_sem_acentos: 
-        return "Primeira A"
-    
-    if "PREMIERSHIP" in nome_sem_acentos: 
-        return "Premiership"
-    
-    if "A-LEAGUE" in nome_sem_acentos: 
-        return "A-League"
-    
-    if "COPA INTERCONTINENTAL FIFA" in nome_sem_acentos: 
-        return "Copa Intercontinental"
-    
-    if "COPA DAS NACOES AFRICANAS" in nome_sem_acentos: 
-        return "Copa das Nações Africanas"
-    
-    if "LIGA DOS CAMPEOES DA AFC" in nome_sem_acentos: 
-        return "Champions League Asiática"
+    # Mapeamento canônico: (condição, nome_final)
+    # A ordem importa — condições mais específicas antes das genéricas.
+    MAPA_CANONICO = [
+        (lambda n: "BRASILEIRAO" in n and "SERIE B" in n,          "Brasileirão Série B"),
+        (lambda n: "BRASILEIRAO" in n,                              "Brasileirão"),
+        (lambda n: "LIGA DOS CAMPEOES" in n and "EUROPA" in n,     "Champions League"),
+        (lambda n: "LIGA EUROPA" in n,                              "Europa League"),
+        (lambda n: "LIGA CONFERENCIA" in n,                         "Conference League"),
+        (lambda n: "COPA DA LIGA" in n and "INGLATERRA" in n,      "EFL Cup"),
+        (lambda n: "COPA DA ALEMANHA" in n,                         "DFB Pokal"),
+        (lambda n: "COPA DA INGLATERRA" in n,                       "FA Cup"),
+        (lambda n: "COPA DA FRANCA" in n,                           "Copa da França"),
+        (lambda n: "COPA DA SUICA" in n,                            "Copa da Suíça"),
+        (lambda n: "COPA DA ITALIA" in n,                           "Copa da Itália"),
+        (lambda n: "COPA DA GRECIA" in n,                           "Copa da Grécia"),
+        (lambda n: "COPA DO REI" in n,                              "Copa do Rei"),
+        (lambda n: "COPA BETANO DO BRASIL" in n or "COPA DO BRASIL" in n, "Copa do Brasil"),
+        (lambda n: "COPA ARGENTINA" in n,                           "Copa Argentina"),
+        (lambda n: "COPA DA COLOMBIA" in n,                         "Copa da Colômbia"),
+        (lambda n: "COPA DOS PAISES BAIXOS" in n,                   "Copa dos Países Baixos"),
+        (lambda n: "TACA DE PORTUGAL" in n,                         "Taça de Portugal"),
+        (lambda n: "COPA INTERCONTINENTAL FIFA" in n,               "Copa Intercontinental"),
+        (lambda n: "COPA DAS NACOES AFRICANAS" in n,                "Copa das Nações Africanas"),
+        (lambda n: "CHAMPIONSHIP" in n and "ESCOCIA" in n,         "Championship"),
+        (lambda n: "LALIGA2" in n,                                  "LaLiga 2"),
+        (lambda n: "LALIGA" in n and "2" not in n,                 "LaLiga"),
+        (lambda n: "2 BUNDESLIGA" in n or ("BUNDESLIGA" in n and "2" in n), "Bundesliga 2"),
+        (lambda n: "BUNDESLIGA" in n,                               "Bundesliga"),
+        (lambda n: "SUPER LIG" in n,                                "SuperLig"),
+        (lambda n: "SERIE A" in n and "BRASIL" not in n,           "Série A"),
+        (lambda n: "SERIE B" in n and "BRASIL" not in n,           "Série B"),
+        (lambda n: "EERSTE DIVISIE" in n,                           "Eerste Divisie"),
+        (lambda n: "EREDIVISIE" in n,                               "Eredivisie"),
+        (lambda n: "LIGA PORTUGAL" in n,                            "Primeira Liga"),
+        (lambda n: "LIGA DO CHIPRE" in n,                           "Liga do Chipre"),
+        (lambda n: "SUPERLIGA" in n and "GRECIA" in n,             "Superliga da Grécia"),
+        (lambda n: "SUPERLIGA" in n and "SUICA" in n,              "Swiss SuperLeague"),
+        (lambda n: "SUPERLIGA" in n and "DINAMARCA" in n,          "Superliga Dinamarquesa"),
+        (lambda n: "DIVISION PROFESIONAL" in n,                     "División Profesional"),
+        (lambda n: "LIGA PROFESIONAL" in n and "ARGENTINA" in n,   "Liga Profesional"),
+        (lambda n: "LIGA PRO" in n,                                 "LigaPro Série A"),
+        (lambda n: "PRIMEIRA A" in n or "PRIMERA A" in n,          "Primeira A"),
+        (lambda n: "PREMIERSHIP" in n,                              "Premiership"),
+        (lambda n: "A LEAGUE" in n,                                 "A-League"),
+        (lambda n: "LIGA DOS CAMPEOES DA AFC" in n,                 "Champions League Asiática"),
+        (lambda n: "MLS" in n,                                      "MLS"),
+        (lambda n: "LIGA MX" in n,                                  "Liga MX"),
+        (lambda n: "LIGA J1" in n,                                  "Liga J1"),
+    ]
 
-    # Limpeza padrão - remove países da versão sem acentos
+    for condicao, nome_canonico in MAPA_CANONICO:
+        if condicao(sem_ac):
+            return nome_canonico
+
+    # Limpeza padrão para ligas sem mapeamento canônico
     for pais in PAISES_PARA_REMOVER_NOME:
-        nome_sem_acentos = nome_sem_acentos.replace(pais, "")
-    
-    # Remove termos técnicos do site
-    termos_lixo = ["FUTEBOL", "TABELA", "CLASSIFICACAO", "EA SPORTS", 
-                   "EXIBIR JOGOS", "AO VIVO", "1X2", "1 X 2"]
-    for item in termos_lixo:
-        nome_sem_acentos = nome_sem_acentos.replace(item, "")
-    
-    nome_limpo = " ".join(nome_sem_acentos.split())
-    if " - " in nome_limpo: 
+        sem_ac = sem_ac.replace(pais, "")
+    for lixo in ["FUTEBOL", "TABELA", "CLASSIFICACAO", "EA SPORTS", "EXIBIR JOGOS", "AO VIVO", "1X2", "1 X 2"]:
+        sem_ac = sem_ac.replace(lixo, "")
+
+    nome_limpo = " ".join(sem_ac.split())
+    if " - " in nome_limpo:
         nome_limpo = nome_limpo.split(" - ")[0].strip()
     if "(" in nome_limpo:
         nome_limpo = nome_limpo.split("(")[0].strip()
 
-    # Formatação final - preserva acentos da string original quando possível
-    # Usa Title Case mantendo os acentos que já existiam
     nome_formatado = nome_limpo.title()
-    
-    # Corrige artigos e preposições (sem acentos pois nome_limpo já não tem)
-    for prep in [" Do ", " De ", " Da "]:
+    for prep in (" Do ", " De ", " Da "):
         nome_formatado = nome_formatado.replace(prep, prep.lower())
-    
-    # Agora vamos tentar restaurar acentos comuns baseado no nome_formatado
-    # (Esta é uma abordagem simplificada)
-    mapeamento_acentos = {
-        "Eredivisie": "Eredivisie",
-        "Eerste Divisie": "Eerste Divisie",
-        "Premier League": "Premier League",
-        "Bundesliga": "Bundesliga",
-        "LaLiga": "LaLiga",
-        "Serie A": "Série A",
-        "Serie B": "Série B",
-        "Ligue 1": "Ligue 1",
-        "Ligue 2": "Ligue 2",
-        "Championship": "Championship",
-        "Super Lig": "Super Lig",
-        "Paulista": "Paulista",
-        "Carioca": "Carioca",
-        "Mineiro": "Mineiro",
-        "Paranaense": "Paranaense",
-        "Gauchao": "Gaúchão",
-        "Catarinense": "Catarinense",
-        "Mls": "MLS",
-        "A-League": "A-League",
-    }
-    
-    # Verifica se temos um mapeamento específico
-    if nome_formatado in mapeamento_acentos:
-        return mapeamento_acentos[nome_formatado]
-    
+
     return nome_formatado.strip()
 
-def extrair_times_inteligente(partes_texto):
-    """
-    Analisa as linhas de texto para identificar times, limpando horários e status.
-    MELHORADA PARA LIDAR COM APÓSTROFOS.
-    """
-    candidatos = [] 
-    for parte in partes_texto:
-        p = parte.strip()
-        
-        # Remove apenas horário no início (formato 00:00)
-        p = re.sub(r'^\d{1,2}:\d{2}', '', p).strip()
 
-        if not p: continue 
-        if p.isdigit(): continue
-        if len(p) < 2: continue 
-        if ":" in p and not "'" in p: continue  # Permite apóstrofos mesmo com :
-        
-        lixo = ["Encerrado", "Adiado", "Intervalo", "Pênaltis", "Ao Vivo", "Fim", "Após", "Agregado", "Tempo"]
-        if any(x in p for x in lixo): continue
-        
-        # Não ignorar strings com apóstrofos - corrige times como O'Higgins
-        if "+" in p and not "'" in p: continue  # Permite apóstrofos mesmo com +
-        
-        # Filtra times femininos (agora mais específico)
-        if p.endswith(" F") or p.endswith(" W") or p.endswith(" F.") or p.endswith(" W."):
+def extrair_times_inteligente(partes_texto):
+    """Analisa linhas de texto para identificar os dois times, filtrando ruídos."""
+    LIXO = {"Encerrado", "Adiado", "Intervalo", "Pênaltis", "Ao Vivo", "Fim", "Após", "Agregado", "Tempo"}
+    candidatos = []
+
+    for parte in partes_texto:
+        p = re.sub(r'^\d{1,2}:\d{2}', '', parte.strip()).strip()
+        if not p or p.isdigit() or len(p) < 2:
             continue
-        
-        # Verifica se é uma odd (número com ponto ou vírgula)
-        if re.match(r'^\d+[.,]\d+$', p) and not "'" in p:
+        if any(x in p for x in LIXO):
             continue
-            
+        if p.endswith((" F", " W", " F.", " W.")):
+            continue
+        if re.match(r'^\d+[.,]\d+$', p) and "'" not in p:
+            continue
+        if (":" in p or "+" in p) and "'" not in p:
+            continue
         candidatos.append(p)
-    
-    # Debug: mostra os candidatos encontrados
+
     if len(candidatos) > 2:
-        print(f"   DEBUG: Muitos candidatos encontrados: {candidatos}")
-    
-    if len(candidatos) >= 2:
-        return candidatos[0], candidatos[1]
+        print(f"   DEBUG: Múltiplos candidatos encontrados: {candidatos}")
+
+    return (candidatos[0], candidatos[1]) if len(candidatos) >= 2 else (None, None)
+
+
+def extrair_times_por_elemento(elemento_jogo):
+    """Extrai os times via seletores CSS específicos (método preferencial)."""
+    try:
+        casa = elemento_jogo.query_selector(".event__participant--home")
+        fora = elemento_jogo.query_selector(".event__participant--away")
+        if casa and fora:
+            tc = re.sub(r'^\d{1,2}:\d{2}\s*', '', casa.inner_text().strip())
+            tf = re.sub(r'^\d{1,2}:\d{2}\s*', '', fora.inner_text().strip())
+            if tc and tf:
+                return tc, tf
+    except Exception:
+        pass
     return None, None
 
+
 def extrair_odds(elemento_jogo):
-    """
-    Captura as odds (1, X, 2) e converte ponto para vírgula (padrão Excel BR).
-    """
+    """Captura as odds (1, X, 2) e converte ponto para vírgula (padrão BR)."""
     try:
-        # Tenta encontrar odds em elementos específicos
-        odds_elements = elemento_jogo.query_selector_all("[class*='odds__odd']")
-        
-        # Se não encontrar, tenta outro seletor comum
-        if not odds_elements:
-            odds_elements = elemento_jogo.query_selector_all(".odds__odd")
-        
-        # Se ainda não encontrar, tenta por texto
-        if not odds_elements:
-            odds_elements = elemento_jogo.query_selector_all("div:has-text(/\\d+[.,]\\d+/)")
-        
+        odds_elements = (
+            elemento_jogo.query_selector_all("[class*='odds__odd']")
+            or elemento_jogo.query_selector_all(".odds__odd")
+        )
         odds_validas = []
         for odd in odds_elements:
             texto = odd.inner_text().replace("\n", "").strip()
-            # Verifica se é uma odd válida (número com ponto ou vírgula)
             if texto and texto != "-" and re.match(r'^\d+[.,]\d+$', texto):
-                texto_formatado = texto.replace(".", ",")
-                odds_validas.append(texto_formatado)
-        
-        if len(odds_validas) >= 3:
-            return odds_validas[0], odds_validas[1], odds_validas[2]
-        elif len(odds_validas) > 0:
-            # Preenche com "-" as odds faltantes
-            while len(odds_validas) < 3:
-                odds_validas.append("-")
-            return odds_validas[0], odds_validas[1], odds_validas[2]
+                odds_validas.append(texto.replace(".", ","))
+            if len(odds_validas) == 3:
+                break
     except Exception as e:
         print(f"   DEBUG: Erro ao extrair odds: {e}")
-    
-    return "-", "-", "-"
+        odds_validas = []
 
-def extrair_times_por_elemento(elemento_jogo):
-    """
-    Tenta extrair times usando seletores CSS específicos.
-    Método mais robusto que analisar texto bruto.
-    """
-    try:
-        # Tenta encontrar elementos específicos para times
-        time_casa_elem = elemento_jogo.query_selector(".event__participant--home")
-        time_fora_elem = elemento_jogo.query_selector(".event__participant--away")
-        
-        if time_casa_elem and time_fora_elem:
-            time_casa = time_casa_elem.inner_text().strip()
-            time_fora = time_fora_elem.inner_text().strip()
-            
-            if time_casa and time_fora:
-                # Limpa caracteres indesejados
-                time_casa = re.sub(r'^\d{1,2}:\d{2}\s*', '', time_casa)
-                time_fora = re.sub(r'^\d{1,2}:\d{2}\s*', '', time_fora)
-                
-                return time_casa, time_fora
-    except:
-        pass
-    
-    return None, None
+    while len(odds_validas) < 3:
+        odds_validas.append("-")
+    return odds_validas[0], odds_validas[1], odds_validas[2]
+
 
 # ==============================================================================
-# AUTOMAÇÃO DE NAVEGAÇÃO E SISTEMA
+# AUTOMAÇÃO DE NAVEGAÇÃO
 # ==============================================================================
 
 def aceitar_cookies(page):
-    """
-    Tenta localizar e fechar o banner de cookies para evitar bloqueio da rolagem.
-    """
+    """Fecha o banner de cookies para não bloquear a rolagem."""
     print("   -> Verificando banner de cookies...")
+    seletores = [
+        "#onetrust-accept-btn-handler",
+        "button#onetrust-accept-btn-handler",
+        "button:has-text('Aceitar')",
+        "button:has-text('I Accept')",
+        ".ot-sdk-container button:first-child",
+    ]
     try:
-        seletores = [
-            "#onetrust-accept-btn-handler",
-            "button#onetrust-accept-btn-handler",
-            "button:has-text('Aceitar')",
-            "button:has-text('I Accept')",
-            ".ot-sdk-container button:first-child"
-        ]
-        
         for seletor in seletores:
             botao = page.locator(seletor).first
             if botao.is_visible(timeout=2000):
-                print(f"   -> Aceitando cookies (Seletor: {seletor})...")
                 botao.click(force=True)
-                time.sleep(1) 
+                time.sleep(1)
+                print("   -> Cookies aceitos.")
                 return True
     except Exception:
         pass
-    print("   -> Banner de cookies não detectado ou já fechado.")
+    print("   -> Nenhum banner de cookies encontrado.")
     return False
 
+
 def clicar_aba_odds(page):
-    """
-    Clica na aba 'Odds' aguardando o elemento aparecer (sem sleep fixo longo).
-    """
-    print("\n   -> Procurando aba 'Odds'...")
+    """Ativa a aba de Odds aguardando o elemento aparecer."""
+    print("   -> Procurando aba 'Odds'...")
     try:
-        aba_odds = page.locator(".filters__tab:has-text('Odds'), .filters__tab:has-text('Cotações')").first
-        aba_odds.wait_for(state="visible", timeout=10000)
-        aba_odds.click()
-        print("   -> Aba 'Odds' clicada! Aguardando carregamento...")
-        # Aguarda algum jogo aparecer em vez de sleep fixo
+        aba = page.locator(".filters__tab:has-text('Odds'), .filters__tab:has-text('Cotações')").first
+        aba.wait_for(state="visible", timeout=10000)
+        aba.click()
         page.wait_for_selector(".event__match", timeout=10000)
+        print("   -> Aba 'Odds' ativada.")
         return True
     except Exception:
-        print("   -> Aviso: Aba 'Odds' não encontrada ou já ativa.")
+        print("   -> Aba 'Odds' não encontrada ou já ativa.")
         return False
 
-def expandir_ligas_minimizadas(page):
+
+def rolar_pagina_completa(page):
     """
-    Realiza scroll e cliques nos botões 'Exibir jogos' (Lazy Loading).
+    Faz scroll completo para forçar o carregamento de todas as ligas (lazy loading).
+    Mantido intacto — os sleeps aqui são necessários para que o site renderize o conteúdo.
     """
-    print("   -> Rolando página para carregar ligas...")
+    print("   -> Rolando página para carregar todas as ligas...")
     for _ in range(3):
         page.mouse.wheel(0, 5000)
         time.sleep(1)
-    
     page.mouse.wheel(0, -15000)
     time.sleep(1)
 
-    print("   -> Expandindo ligas minimizadas...")
-    contador = 0
-    while True:
-        botao = page.locator("text=/exibir jogos/i >> visible=true").first
-        try:
-            if botao.is_visible():
-                botao.scroll_into_view_if_needed()
-                botao.click(force=True)
-                contador += 1
-                time.sleep(0.8)
-            else:
-                break
-        except Exception:
-            break
-    
-    if contador > 0: print(f"   -> Sucesso! {contador} ligas foram expandidas.")
-    else: print("   -> Nenhuma liga minimizada encontrada.")
 
-def copiar_para_clipboard(texto: str):
+def expandir_ligas_aprovadas(page, ligas_alvo_norm, bloqueio_set):
     """
-    Copia texto para o clipboard no Windows usando pyperclip.
+    Lê os cabeçalhos de todas as ligas visíveis, aplica os filtros de uma vez,
+    e expande apenas as aprovadas que ainda estão minimizadas (aria-expanded="false").
+
+    Substituiu o antigo expandir_ligas_minimizadas, que expandia todas as ligas
+    indiscriminadamente com sleep fixo entre cada clique.
     """
-    import pyperclip
-    pyperclip.copy(texto)
+    print("   -> Identificando e expandindo ligas aprovadas...")
+
+    headers = page.query_selector_all("[data-testid='wcl-headerLeague']")
+    expandidas = 0
+    ja_abertas = 0
+
+    for header in headers:
+        titulo_elem    = header.query_selector(".headerLeague__titleWrapper")
+        if not titulo_elem:
+            continue
+
+        titulo_raw     = titulo_elem.inner_text().strip()
+        categoria_elem = header.query_selector(".headerLeague__category-text")
+        categoria_raw  = categoria_elem.inner_text().strip() if categoria_elem else ""
+
+        # Concatena país + liga para comparação: "EQUADOR SERIE B", "BRASIL BRASILEIRAO", etc.
+        # Sem isso, "SERIE B" passaria pelo bloqueio de "EQUADOR SERIE B" sem o país presente.
+        texto_norm = normalizar_para_comparar(f"{categoria_raw} {titulo_raw}")
+
+        if verificar_bloqueio_por_palavra_completa(texto_norm, bloqueio_set):
+            continue
+        if not any(alvo in texto_norm for alvo in ligas_alvo_norm):
+            continue
+
+        # Liga aprovada — expande se necessário
+        botao = header.query_selector("[data-testid='wcl-accordionButton']")
+        if not botao:
+            continue
+
+        if botao.get_attribute("aria-expanded") == "false":
+            botao.click()
+            try:
+                # Aguarda a confirmação do DOM em vez de usar sleep fixo
+                page.wait_for_function(
+                    "el => el.getAttribute('aria-expanded') === 'true'",
+                    arg=botao,
+                    timeout=3000,
+                )
+            except Exception:
+                pass  # Segue mesmo se o timeout for atingido
+            expandidas += 1
+            print(f"   ✓ Expandida: {limpar_liga(titulo_raw.upper())}")
+        else:
+            ja_abertas += 1
+
+    print(f"   -> {expandidas} expandidas, {ja_abertas} já estavam abertas.")
+
+
+# ==============================================================================
+# MENU E EXECUÇÃO PRINCIPAL
+# ==============================================================================
 
 def menu_inicial():
-    print("\n" + "="*40)
-    print("   EXTRATOR MASTER FLASHSCORE (FINAL)")
-    print("="*40)
-    print("Escolha uma opção:")
+    print("\n" + "=" * 40)
+    print("   EXTRATOR MASTER FLASHSCORE")
+    print("=" * 40)
     print("1 - Extrair Jogos de HOJE")
     print("2 - Extrair Jogos de AMANHÃ")
-    print("="*40)
+    print("=" * 40)
     return input("Digite o número (1 ou 2): ").strip()
 
+
 def run():
-    """
-    Função principal de execução do extrator.
-    """
+    """Função principal de execução do extrator."""
     modo = menu_inicial()
-    if modo not in ["1", "2"]: return pd.DataFrame()
+    if modo not in ["1", "2"]:
+        return pd.DataFrame()
+
+    # Pré-computa as listas normalizadas uma única vez
+    LIGAS_ALVO_NORM = [normalizar_para_comparar(l) for l in LIGAS_ALVO]
+    BLOQUEIO_SET    = {normalizar_para_comparar(t) for t in BLOQUEIO_PAISES_TERMOS}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -619,20 +475,15 @@ def run():
             args=["--disable-blink-features=AutomationControlled"]
         )
         context = browser.new_context(viewport={'width': 1920, 'height': 1080})
-        page = context.new_page()
-        
-        print("\nAcessando Flashscore...")
-        page.goto(
-            "https://www.flashscore.com.br/",
-            wait_until="domcontentloaded",
-            timeout=40000
-        )
+        page    = context.new_page()
 
-        # Aguarda os jogos aparecerem antes de qualquer ação
-        print("   -> Aguardando carregamento da página...")
+        print("\nAcessando Flashscore...")
+        page.goto("https://www.flashscore.com.br/", wait_until="domcontentloaded", timeout=40000)
+
+        print("   -> Aguardando carregamento inicial...")
         try:
             page.wait_for_selector(".event__match", timeout=15000)
-        except:
+        except Exception:
             pass
 
         aceitar_cookies(page)
@@ -640,140 +491,132 @@ def run():
         # Navegação de data
         if modo == "2":
             print("\n--- NAVEGANDO PARA AMANHÃ ---")
-            hoje = datetime.now()
-            texto_hoje = hoje.strftime("%d/%m")
+            texto_hoje = datetime.now().strftime("%d/%m")
             try:
                 elem = page.locator(f"text={texto_hoje}").first
                 if elem.is_visible():
                     container = elem.locator("..")
-                    botoes = container.locator("button").all()
-                    if botoes: botoes[-1].click()
-                    else: page.locator(".calendar__navigation--btn").last.click()
+                    botoes    = container.locator("button").all()
+                    if botoes:
+                        botoes[-1].click()
+                    else:
+                        page.locator(".calendar__navigation--btn").last.click()
                 else:
                     page.locator("button[title='Próximo dia']").click()
-                # Aguarda novos jogos carregarem
-                print("   -> Aguardando jogos de amanhã...")
                 try:
                     page.wait_for_selector(".event__match", timeout=10000)
-                except:
+                except Exception:
                     time.sleep(3)
-            except:
+            except Exception:
                 print("Aviso: Erro na navegação de data. Mantendo dia atual.")
         else:
             print("\n--- JOGOS DE HOJE ---")
 
-        # Preparação da página
         clicar_aba_odds(page)
         aceitar_cookies(page)
-        expandir_ligas_minimizadas(page)
+
+        # Carrega todas as ligas via scroll, depois expande só as aprovadas
+        rolar_pagina_completa(page)
+        expandir_ligas_aprovadas(page, LIGAS_ALVO_NORM, BLOQUEIO_SET)
 
         # Extração de dados
         print("\nLendo dados dos jogos...")
         try:
             page.wait_for_selector(".event__match", timeout=15000)
-        except:
-            print("Erro: Nenhum jogo carregou na página.")
+        except Exception:
+            print("Erro: Nenhum jogo carregou.")
             browser.close()
             return pd.DataFrame()
 
         jogos_extraidos = []
         elementos = page.query_selector_all(".sportName.soccer > div")
-        
-        print(f"Analisando {len(elementos)} linhas brutas...")
-        
+        print(f"Analisando {len(elementos)} linhas...")
+
         liga_atual = "DESCONHECIDA"
-        capturar_jogos = False 
-        LIGAS_ALVO_NORM = [normalizar_para_comparar(l) for l in LIGAS_ALVO]
-        BLOQUEIO_PAISES_TERMOS_NORM = [normalizar_para_comparar(termo) for termo in BLOQUEIO_PAISES_TERMOS]
+        capturar   = False
 
         for el in elementos:
+            classe      = el.get_attribute("class") or ""
             texto_bruto = el.inner_text()
-            classe = el.get_attribute("class")
-            
-            # Processamento de cabeçalho (liga)
+
             if "event__match" not in classe:
-                nome_site_norm = normalizar_para_comparar(texto_bruto)
-                
-                bloqueado = verificar_bloqueio_por_palavra_completa(nome_site_norm, BLOQUEIO_PAISES_TERMOS_NORM)
-                
-                if bloqueado:
-                    capturar_jogos = False
+                # Lê país e nome da liga separadamente para montar "EQUADOR SERIE B"
+                # e não "SERIE B EQUADOR" (ordem do inner_text pode variar no DOM).
+                titulo_elem    = el.query_selector(".headerLeague__titleWrapper")
+                categoria_elem = el.query_selector(".headerLeague__category-text")
+
+                if titulo_elem:
+                    titulo_raw    = titulo_elem.inner_text().strip()
+                    categoria_raw = categoria_elem.inner_text().strip() if categoria_elem else ""
+                    nome_norm     = normalizar_para_comparar(f"{categoria_raw} {titulo_raw}")
+                else:
+                    # Fallback para elementos sem a estrutura esperada
+                    nome_norm = normalizar_para_comparar(texto_bruto)
+
+                bloqueado = verificar_bloqueio_por_palavra_completa(nome_norm, BLOQUEIO_SET)
+
+                if not bloqueado and any(alvo in nome_norm for alvo in LIGAS_ALVO_NORM):
+                    liga_atual = limpar_liga(texto_bruto.upper())
+                    capturar   = True
+                    print(f"   -> Capturando: {liga_atual}")
+                else:
+                    capturar = False
+                continue
+
+            if not capturar:
+                continue
+
+            # Jogo de uma liga aprovada
+            try:
+                time_casa, time_fora = extrair_times_por_elemento(el)
+                if not time_casa or not time_fora:
+                    time_casa, time_fora = extrair_times_inteligente(texto_bruto.split('\n'))
+                if not time_casa or not time_fora:
                     continue
 
-                if any(alvo in nome_site_norm for alvo in LIGAS_ALVO_NORM):
-                    liga_atual = limpar_liga(texto_bruto.upper())
-                    capturar_jogos = True
-                    print(f"   -> Capturando jogos da liga: {liga_atual}")
-                else:
-                    capturar_jogos = False
-            
-            # Processamento de jogo
-            elif "event__match" in classe and capturar_jogos:
-                try:
-                    # Tenta primeiro extrair por elemento (método mais robusto)
-                    time_casa, time_fora = extrair_times_por_elemento(el)
-                    
-                    # Se não conseguir, usa o método antigo
-                    if not time_casa or not time_fora:
-                        partes = texto_bruto.split('\n')
-                        time_casa, time_fora = extrair_times_inteligente(partes)
-                    
-                    if time_casa and time_fora:
-                        tc_check = time_casa.upper()
-                        tf_check = time_fora.upper()
-                        eh_invalido = False
-                        
-                        # Verificação especial para times femininos
-                        if time_casa.endswith(" F") or time_casa.endswith(" W") or \
-                           time_fora.endswith(" F") or time_fora.endswith(" W"):
-                            eh_invalido = True
-                        else:
-                            # Verificação normal para outros termos proibidos
-                            for termo in TERMOS_PROIBIDOS_TIME:
-                                if termo in tc_check or termo in tf_check:
-                                    eh_invalido = True
-                                    break
-                        
-                        if not eh_invalido:
-                            odd_1, odd_x, odd_2 = extrair_odds(el)
-                            confronto = f"{formatar_time(time_casa)} X {formatar_time(time_fora)}"
-                            
-                            # Debug: mostra o jogo extraído
-                            print(f"   ✓ {confronto} | Odds: {odd_1}/{odd_x}/{odd_2}")
-                            
-                            jogos_extraidos.append({
-                                "Jogos/Mercados": confronto,
-                                "Liga": liga_atual,
-                                "Odd Casa": odd_1,
-                                "Odd Empate": odd_x,
-                                "Odd Fora": odd_2
-                            })
-                except Exception as e:
-                    print(f"   DEBUG: Erro ao processar jogo: {e}")
+                tc_up = time_casa.upper()
+                tf_up = time_fora.upper()
+
+                if tc_up.endswith((" F", " W")) or tf_up.endswith((" F", " W")):
                     continue
+                if any(t in tc_up or t in tf_up for t in TERMOS_PROIBIDOS_TIME):
+                    continue
+
+                odd_1, odd_x, odd_2 = extrair_odds(el)
+                confronto = f"{formatar_time(time_casa)} X {formatar_time(time_fora)}"
+                print(f"   ✓ {confronto} | {odd_1}/{odd_x}/{odd_2}")
+
+                jogos_extraidos.append({
+                    "Jogos/Mercados": confronto,
+                    "Liga":           liga_atual,
+                    "Odd Casa":       odd_1,
+                    "Odd Empate":     odd_x,
+                    "Odd Fora":       odd_2,
+                })
+
+            except Exception as e:
+                print(f"   DEBUG: Erro ao processar jogo: {e}")
+                continue
 
         browser.close()
         return pd.DataFrame(jogos_extraidos)
 
-# ==============================================================================
-# EXECUÇÃO PRINCIPAL
-# ==============================================================================
 
 if __name__ == "__main__":
     df = run()
-    
+
     if not df.empty:
-        print("\n" + "="*40)
+        print("\n" + "=" * 40)
         print("RELATÓRIO FINAL".center(40))
-        print("="*40)
+        print("=" * 40)
         print(df.to_string(index=False))
 
         try:
-            texto_clipboard = df.to_csv(sep='\t', index=False, header=False)
-            copiar_para_clipboard(texto_clipboard)
-            print("\n📋 SUCESSO! Dados copiados para a área de transferência.")
-            print("   -> Basta colar (Ctrl+V) no Google Sheets ou Excel.")
+            import pyperclip
+            pyperclip.copy(df.to_csv(sep='\t', index=False, header=False))
+            print("\n📋 Dados copiados para a área de transferência.")
+            print("   Basta colar (Ctrl+V) no Google Sheets ou Excel.")
         except Exception as e:
-            print(f"\n⚠️ Aviso: Erro ao processar clipboard ({e}).")
+            print(f"\n⚠️  Erro ao copiar para clipboard: {e}")
     else:
         print("\nNenhum jogo encontrado para os critérios selecionados.")
